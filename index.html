@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#215b69" />
+    <meta
+      name="description"
+      content="Nhập đề Word, luyện từng câu, thi thử và ôn lại các câu sai."
+    />
+    <link rel="icon" href="/book.svg" type="image/svg+xml" />
+    <title>Sổ ôn tập</title>
+  </head>
+  <body>
+    <header id="header"></header>
+    <main id="app" tabindex="-1"><p>Đang mở thư viện đề…</p></main>
+    <div id="flash" role="status" aria-live="polite"></div>
+    <dialog id="dialog"></dialog>
+    <input id="upload" type="file" accept=".docx" hidden />
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+node_modules/
+.agents/skills/
+dist/
+.vercel/
+.env*
+!.env.example
