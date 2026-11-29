@@ -1,7 +1,7 @@
 import "./style.css";
 import { importExam } from "./docx.js";
 import { sampleAliases } from "./grading.js";
-import { cloud, Workspace } from "./sync.js";
+import { cloud, openedLoginLink, Workspace } from "./sync.js";
 import { studyDay, studyStreak } from "./streak.js";
 import {
   startAttempt,
@@ -46,6 +46,9 @@ function notice(message) {
   out.textContent = message;
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => (out.textContent = ""), 6500);
+}
+function signedInMessage(user) {
+  return user.email ? `Đã đăng nhập bằng ${user.email}.` : "Đã đăng nhập thành công.";
 }
 function job(fn) {
   const result = queue.then(fn);
@@ -344,12 +347,18 @@ async function click(el) {
   }
   if (action === "logout") {
     await syncNow();
-    if (ws.status !== "Đã đồng bộ")
-      notice(
-        "Thay đổi đang chờ vẫn được lưu riêng cho tài khoản trên thiết bị này.",
-      );
+    const pending = ws.status !== "Đã đồng bộ";
     const { error } = await cloud.auth.signOut({ scope: "local" });
-    if (error) throw error;
+    if (error) {
+      const check = await cloud.auth.getSession();
+      if (check.error || check.data.session)
+        throw new Error("Đăng xuất chưa thành công. " + error.message);
+    }
+    await userChanged(null);
+    const messages = ["Đã đăng xuất khỏi thiết bị này."];
+    if (error) messages.push("Máy chủ chưa xác nhận việc kết thúc phiên.");
+    if (pending) messages.push("Các thay đổi đang chờ đồng bộ vẫn được lưu cho tài khoản trên thiết bị này.");
+    notice(messages.join(" "));
     return;
   }
   if (action === "copy-guest") {
@@ -554,14 +563,25 @@ document.addEventListener("change", (event) => {
 document.addEventListener("submit", (event) => {
   if (event.target.id !== "login") return;
   event.preventDefault();
-  const email = new FormData(event.target).get("email").trim();
+  const form = event.target;
+  const button = form.querySelector("button[type=submit]");
+  if (button.disabled) return;
+  const email = new FormData(form).get("email").trim();
+  button.disabled = true;
+  button.textContent = "Đang gửi…";
   job(async () => {
-    const { error } = await cloud.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: location.origin + "/" },
-    });
-    if (error) throw error;
-    notice("Đã gửi liên kết đăng nhập. Kiểm tra hộp thư của bạn.");
+    try {
+      const { error } = await cloud.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: location.origin + "/" },
+      });
+      if (error?.status === 429) throw new Error("Bạn vừa yêu cầu liên kết. Hãy đợi một lát rồi gửi lại.");
+      if (error) throw new Error("Chưa gửi được liên kết đăng nhập. " + error.message);
+      notice(`Đã gửi liên kết đến ${email}. Mở email và bấm vào liên kết để đăng nhập.`);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Gửi liên kết đăng nhập";
+    }
   });
 });
 addEventListener("hashchange", () => {
@@ -577,13 +597,37 @@ async function init() {
   if (!res.ok) throw new Error("Không tải được đề mẫu.");
   sample = await importExam(await res.arrayBuffer());
   sample.builtin = true;
+  const callback = cloud && openedLoginLink;
+  const callbackError = callback ? (await cloud.auth.initialize()).error : null;
   const auth = cloud ? await cloud.auth.getSession() : null;
-  if (auth?.error) throw auth.error;
-  await userChanged(auth?.data.session || null);
+  if (auth?.error && !callback) throw auth.error;
+  const value = auth?.data?.session ?? null;
+  let failedLink = false;
+  if (callback) {
+    const url = new URL(location.href);
+    const hash = new URLSearchParams(url.hash.slice(1));
+    // A code left in the URL was not exchanged (e.g. a missing PKCE verifier).
+    failedLink = Boolean(callbackError || auth?.error || !value || url.searchParams.has("code") || hash.has("code"));
+    for (const name of ["code", "access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type", "error", "error_code", "error_description"]) url.searchParams.delete(name);
+    if (failedLink) url.hash = "account";
+    history.replaceState(history.state, "", url);
+  }
+  await userChanged(value);
   await onRoute();
+  if (callback) {
+    if (!failedLink) notice(signedInMessage(value.user));
+    else if (callbackError?.details?.code === "otp_expired")
+      notice("Liên kết đăng nhập đã hết hạn hoặc đã được dùng. Hãy yêu cầu liên kết mới.");
+    else notice("Đăng nhập bằng liên kết chưa thành công. Hãy yêu cầu liên kết mới trong mục Tài khoản.");
+  }
   if (cloud)
-    cloud.auth.onAuthStateChange((_, value) => {
-      setTimeout(() => job(() => userChanged(value)), 0);
+    cloud.auth.onAuthStateChange((event, next) => {
+      setTimeout(() => job(async () => {
+        const previous = session?.user.id;
+        await userChanged(next);
+        if (event === "SIGNED_IN" && next && next.user.id !== previous) notice(signedInMessage(next.user));
+        if (event === "SIGNED_OUT" && previous) notice("Đã đăng xuất khỏi thiết bị này.");
+      }), 0);
     });
   setInterval(() => {
     if (!document.hidden) schedule();

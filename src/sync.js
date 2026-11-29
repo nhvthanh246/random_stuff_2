@@ -3,6 +3,15 @@ import { rebuildWrongList } from "./study.js";
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+// Supabase consumes the callback URL during client initialization.
+function hasLoginCallback() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  return ["access_token", "code", "error", "error_code", "error_description"].some(
+    (name) => hash.has(name) || query.has(name),
+  );
+}
+export const openedLoginLink = hasLoginCallback();
 export const cloud = url && key ? createClient(url, key) : null;
 const database = new Promise((resolve, reject) => {
   const request = indexedDB.open("so-on-tap", 1);
