@@ -1,7 +1,7 @@
 import "./style.css";
 import { importExam } from "./docx.js";
 import { sampleAliases } from "./grading.js";
-import { cloud, openedLoginLink, Workspace } from "./sync.js";
+import { cloud, createLink, currentLink, legacyOwner, openLink, Workspace } from "./sync.js";
 import { studyDay, studyStreak } from "./streak.js";
 import {
   startAttempt,
@@ -11,7 +11,6 @@ import {
   visit,
   confirmCase,
   submitQuestion,
-  rebuildWrongList,
   finish,
 } from "./study.js";
 import {
@@ -29,7 +28,6 @@ const app = document.querySelector("#app"),
   dialog = document.querySelector("#dialog"),
   upload = document.querySelector("#upload");
 let ws,
-  session,
   sample,
   selected,
   mode = "practice",
@@ -38,17 +36,13 @@ let ws,
   timer,
   flashTimer;
 let queue = Promise.resolve(),
-  lastRoute = "",
-  refreshing = false;
+  lastRoute = "";
 const tab = crypto.randomUUID();
 function notice(message) {
   const out = document.querySelector("#flash");
   out.textContent = message;
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => (out.textContent = ""), 6500);
-}
-function signedInMessage(user) {
-  return user.email ? `Đã đăng nhập bằng ${user.email}.` : "Đã đăng nhập thành công.";
 }
 function job(fn) {
   const result = queue.then(fn);
@@ -90,30 +84,17 @@ function dialogBox(title, body, cls = "") {
 }
 async function syncNow() {
   const store = ws;
-  if (!store || store.owner === "guest" || refreshing) return;
-  refreshing = true;
-  try {
-    const old = store.data;
-    await store.sync();
-    if (ws !== store) return;
-    // Compare only when a remote change could affect the visible view.
-    if (
-      route().page === "account" &&
-      !document.activeElement?.matches("input") &&
-      !dialog.open
-    )
-      draw();
-    else if (JSON.stringify(old) !== JSON.stringify(store.data)) {
-      if (!dialog.open && !document.activeElement?.matches("input,textarea,select")) draw();
-      else refreshStreak(true);
-    }
-    const status = document.querySelector(".syncstatus");
-    if (status) status.textContent = ws.status;
-    if (store.conflicts.length && !document.querySelector("#conflict-banner"))
-      draw();
-  } finally {
-    refreshing = false;
+  if (!store?.token) return;
+  const old = store.data;
+  await store.sync();
+  if (ws !== store) return;
+  if (JSON.stringify(old) !== JSON.stringify(store.data)) {
+    if (!dialog.open && !document.activeElement?.matches("input,textarea,select")) draw();
+    else refreshStreak(true);
   }
+  const status = document.querySelector(".syncstatus");
+  if (status) status.textContent = store.status;
+  if (store.conflicts.length && !document.querySelector("#conflict-banner")) draw();
 }
 function schedule() {
   clearTimeout(timer);
@@ -124,11 +105,13 @@ async function edit(fn) {
   schedule();
 }
 function account() {
-  const state = `<p class="syncstatus" role="status">${esc(ws.status)}</p>`;
-  const login = cloud
-    ? `<form id="login"><label class="field">Email<input type="email" name="email" autocomplete="email" required></label><button class="primary" type="submit">Gửi liên kết đăng nhập</button></form>`
-    : "<p>Đang lưu đề và bài làm trên trình duyệt này. Quản trị viên cần cấu hình Supabase để bật đồng bộ giữa các thiết bị.</p>";
-  return `<div class="pagehead"><h1>Tài khoản</h1></div><section class="card narrow"><h2>${session ? "Đồng bộ tài khoản" : "Học trên nhiều thiết bị"}</h2>${session ? `<p>${esc(session.user.email)}</p>${state}<div class="buttons">${btn("Đồng bộ ngay", "sync", "", "primary")}${btn("Đăng xuất", "logout")}</div><div class="divider">${btn("Chép bài trên thiết bị vào tài khoản", "copy-guest")}</div>` : `<p>Đăng nhập cùng email trên máy tính và điện thoại để mở lại đề, bài đang làm và câu sai.</p>${login}`}</section>`;
+  const description = ws.token
+    ? "Mở link trên thiết bị khác để tiếp tục với cùng đề, bài làm và chuỗi ngày học."
+    : "Lấy link để lưu các đề và bài làm hiện có vào tài khoản, rồi mở lại trên thiết bị khác.";
+  return `<div class="pagehead"><h1>Tài khoản</h1></div><section class="card narrow"><h2>Đồng bộ giữa các thiết bị</h2><p>${description}</p>
+    <p class="syncstatus" role="status">${esc(ws.status)}</p>
+    ${cloud ? `<div class="buttons">${btn("Lấy link đồng bộ", "show-link", "", "primary")}${ws.token ? btn("Đồng bộ ngay", "sync") : ""}</div>` : "<p>Cần cấu hình Supabase để bật link đồng bộ.</p>"}
+    ${ws.token && hasLocalStudy ? `<div class="divider">${btn("Chép bài trên thiết bị vào tài khoản", "copy-guest")}</div>` : ""}</section>`;
 }
 function refreshStreak(force = false) {
   const card = document.getElementById("study-streak");
@@ -172,19 +155,59 @@ function draw() {
   document.title =
     (app.querySelector("h1,h2")?.textContent || "Thư viện đề") + " · Sổ ôn tập";
 }
-async function userChanged(value) {
-  const owner = value?.user.id || "guest";
-  session = value;
-  if (ws?.owner === owner) return;
+let hasLocalStudy = false;
+async function useWorkspace(owner = "guest", token = null) {
+  if (ws?.owner === owner && ws.token === token) return;
   if (dialog.open) dialog.close();
   photo = null;
-  ws = new Workspace(owner);
+  ws = new Workspace(owner, token);
   await ws.load();
   selected = sample.id;
   minutes = sample.minutes;
   await ws.sync();
+  if (token) {
+    const guest = new Workspace();
+    await guest.load();
+    hasLocalStudy = Object.keys(guest.data).some((k) => !Object.hasOwn(ws.data, k));
+  }
   draw();
 }
+
+async function enterLink(token, remembered) {
+  try {
+    if (ws?.token !== token) {
+      const link = remembered?.token === token ? remembered : await openLink(token);
+      await useWorkspace(link.owner, link.token);
+    }
+    history.replaceState(history.state, "", "#library");
+    lastRoute = "";
+    notice("Đã mở tài khoản từ link đồng bộ.");
+  } catch (error) {
+    history.replaceState(history.state, "", "#account");
+    notice(error.message);
+  }
+}
+
+async function showLink(button) {
+  if (!ws.token) {
+    button.disabled = true;
+    button.textContent = "Đang lấy link…";
+    try {
+      const previous = ws.owner === "guest" ? await legacyOwner() : ws.owner;
+      const link = await createLink(previous);
+      await useWorkspace(link.owner, link.token);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Lấy link đồng bộ";
+    }
+  }
+  const url = new URL(location.pathname, location.origin);
+  url.hash = "sync/" + ws.token;
+  dialogBox("Link đồng bộ", `<p>Ai có link này đều có thể xem và sửa đề, bài làm trong tài khoản. Hãy lưu link ở nơi riêng tư.</p>
+    <label class="field">Link dùng lâu dài<input id="account-link" type="text" readonly spellcheck="false" value="${esc(url.href)}"></label>
+    ${btn("Sao chép link", "copy-link", "", "primary")}<p id="copy-status" role="status"></p>`);
+}
+
 async function onRoute() {
   const old = lastRoute;
   lastRoute = location.hash;
@@ -199,6 +222,12 @@ async function onRoute() {
         a.since = null;
       }
     });
+  }
+  if (lastRoute.startsWith("#sync/")) {
+    const token = lastRoute.slice(6);
+    if (ws?.token && ws.token !== token) await ws.sync();
+    await enterLink(token);
+    lastRoute = location.hash;
   }
   const a = current();
   if (a?.status === "active" && (a.pause || (!a.since && a.mode !== "exam"))) {
@@ -276,7 +305,7 @@ function aliases() {
     .filter((q) => q.type === "fill")
     .map(
       (q) =>
-        `<details class="divider"><summary>Câu ${q.id}</summary><p>${esc(q.prompt)}</p>${q.parts.map((p, i) => `<label class="field">Ô ${esc(p.label)} · ${esc(q.key[i])}<input data-alias="${q.id}/${i}" value="${esc((all[q.id + "/" + i] || []).join(" | "))}"></label>`).join("")}</details>`,
+        `<details class="divider"><summary>Câu ${esc(q.id)}</summary><p>${esc(q.prompt)}</p>${q.parts.map((p, i) => `<label class="field">Ô ${esc(p.label)} · ${esc(q.key[i])}<input data-alias="${esc(q.id)}/${i}" value="${esc((all[q.id + "/" + i] || []).join(" | "))}"></label>`).join("")}</details>`,
     )
     .join("");
   dialogBox(
@@ -343,32 +372,29 @@ async function click(el) {
   }
   if (action === "sync") {
     await syncNow();
-    return draw();
+    return notice(ws.status);
   }
-  if (action === "logout") {
-    await syncNow();
-    const pending = ws.status !== "Đã đồng bộ";
-    const { error } = await cloud.auth.signOut({ scope: "local" });
-    if (error) {
-      const check = await cloud.auth.getSession();
-      if (check.error || check.data.session)
-        throw new Error("Đăng xuất chưa thành công. " + error.message);
+  if (action === "show-link") return showLink(el);
+  if (action === "copy-link") {
+    const input = dialog.querySelector("#account-link");
+    const status = dialog.querySelector("#copy-status");
+    try {
+      await navigator.clipboard.writeText(input.value);
+      status.textContent = "Đã sao chép link đồng bộ.";
+    } catch {
+      input.focus();
+      input.select();
+      status.textContent = "Đã chọn toàn bộ link. Bạn có thể sao chép thủ công.";
     }
-    await userChanged(null);
-    const messages = ["Đã đăng xuất khỏi thiết bị này."];
-    if (error) messages.push("Máy chủ chưa xác nhận việc kết thúc phiên.");
-    if (pending) messages.push("Các thay đổi đang chờ đồng bộ vẫn được lưu cho tài khoản trên thiết bị này.");
-    notice(messages.join(" "));
     return;
   }
   if (action === "copy-guest") {
     const guest = new Workspace();
     await guest.load();
-    await edit((d) => {
-      for (const [k, v] of Object.entries(guest.data))
-        if (!Object.hasOwn(d, k)) d[k] = v;
-      rebuildWrongList(d);
-    });
+    await ws.copyFrom(guest);
+    hasLocalStudy = false;
+    draw();
+    schedule();
     return notice("Đã chép các mục chưa có trong tài khoản.");
   }
   if (action === "conflict") {
@@ -560,30 +586,6 @@ document.addEventListener("change", (event) => {
     });
   }
 });
-document.addEventListener("submit", (event) => {
-  if (event.target.id !== "login") return;
-  event.preventDefault();
-  const form = event.target;
-  const button = form.querySelector("button[type=submit]");
-  if (button.disabled) return;
-  const email = new FormData(form).get("email").trim();
-  button.disabled = true;
-  button.textContent = "Đang gửi…";
-  job(async () => {
-    try {
-      const { error } = await cloud.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: location.origin + "/" },
-      });
-      if (error?.status === 429) throw new Error("Bạn vừa yêu cầu liên kết. Hãy đợi một lát rồi gửi lại.");
-      if (error) throw new Error("Chưa gửi được liên kết đăng nhập. " + error.message);
-      notice(`Đã gửi liên kết đến ${email}. Mở email và bấm vào liên kết để đăng nhập.`);
-    } finally {
-      button.disabled = false;
-      button.textContent = "Gửi liên kết đăng nhập";
-    }
-  });
-});
 addEventListener("hashchange", () => {
   if (ws) job(onRoute);
 });
@@ -597,38 +599,28 @@ async function init() {
   if (!res.ok) throw new Error("Không tải được đề mẫu.");
   sample = await importExam(await res.arrayBuffer());
   sample.builtin = true;
-  const callback = cloud && openedLoginLink;
-  const callbackError = callback ? (await cloud.auth.initialize()).error : null;
-  const auth = cloud ? await cloud.auth.getSession() : null;
-  if (auth?.error && !callback) throw auth.error;
-  const value = auth?.data?.session ?? null;
-  let failedLink = false;
-  if (callback) {
-    const url = new URL(location.href);
-    const hash = new URLSearchParams(url.hash.slice(1));
-    // A code left in the URL was not exchanged (e.g. a missing PKCE verifier).
-    failedLink = Boolean(callbackError || auth?.error || !value || url.searchParams.has("code") || hash.has("code"));
-    for (const name of ["code", "access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type", "error", "error_code", "error_description"]) url.searchParams.delete(name);
-    if (failedLink) url.hash = "account";
-    history.replaceState(history.state, "", url);
+  const active = await currentLink();
+  if (location.hash.startsWith("#sync/"))
+    await enterLink(location.hash.slice(6), active);
+  if (!ws && active) {
+    await useWorkspace(active.owner, active.token);
+  } else if (!ws) {
+    let previous;
+    try {
+      previous = await legacyOwner();
+      if (previous) {
+        const link = await createLink(previous);
+        await useWorkspace(link.owner, link.token);
+      }
+    } catch (error) {
+      notice(error.message);
+    }
+    if (!ws) {
+      await useWorkspace(previous || "guest");
+      if (previous) ws.status = "Đã lưu trên thiết bị · Lấy link để tiếp tục đồng bộ";
+    }
   }
-  await userChanged(value);
   await onRoute();
-  if (callback) {
-    if (!failedLink) notice(signedInMessage(value.user));
-    else if (callbackError?.details?.code === "otp_expired")
-      notice("Liên kết đăng nhập đã hết hạn hoặc đã được dùng. Hãy yêu cầu liên kết mới.");
-    else notice("Đăng nhập bằng liên kết chưa thành công. Hãy yêu cầu liên kết mới trong mục Tài khoản.");
-  }
-  if (cloud)
-    cloud.auth.onAuthStateChange((event, next) => {
-      setTimeout(() => job(async () => {
-        const previous = session?.user.id;
-        await userChanged(next);
-        if (event === "SIGNED_IN" && next && next.user.id !== previous) notice(signedInMessage(next.user));
-        if (event === "SIGNED_OUT" && previous) notice("Đã đăng xuất khỏi thiết bị này.");
-      }), 0);
-    });
   setInterval(() => {
     if (!document.hidden) schedule();
   }, 15000);
@@ -658,6 +650,6 @@ async function init() {
     });
   }, 400);
 }
-init().catch((err) => {
+queue = init().catch((err) => {
   app.innerHTML = `<section class="card"><h2>Chưa mở được thư viện</h2><p>${esc(err.message)}</p><a href="">Tải lại trang</a></section>`;
 });

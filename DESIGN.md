@@ -13,4 +13,4 @@ Giao diện phẳng dùng nền xám nhạt, thẻ trắng, màu nhấn xanh đ�
 - **Thư viện đề** → **Nhập đề Word** hoặc chọn đề có sẵn → **Luyện tập** → **Nộp câu** → xem đáp án → **Câu tiếp theo**.
 - **Thư viện đề** → **Luyện thi** → chọn số phút → làm bài → **Nộp bài** → xem kết quả và tự đối chiếu ca lâm sàng.
 - **Câu sai** → **Làm lại** hoặc **Làm lại nhóm câu** → chấm từng câu theo luồng luyện tập.
-- **Tài khoản** → đăng nhập bằng liên kết email → **Thư viện đề** → **Bài đã bắt đầu** → **Tiếp tục**.
+- **Tài khoản** → **Lấy link đồng bộ** → mở link trên thiết bị khác → **Thư viện đề** → **Bài đã bắt đầu** → **Tiếp tục**.

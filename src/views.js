@@ -58,7 +58,7 @@ function library(exams, exam, mode, minutes, attempts, streak) {
   const opts = exams
     .map(
       (e) =>
-        `<option value="${esc(e.id)}" ${e.id === exam.id ? "selected" : ""}>${esc(e.title)} · ${e.questions.length} câu</option>`,
+        `<option value="${esc(e.id)}" ${e.id === exam.id ? "selected" : ""}>${esc(e.title)} · ${esc(e.questions.length)} câu</option>`,
     )
     .join("");
   const parts = Object.entries(types)
@@ -73,8 +73,8 @@ function library(exams, exam, mode, minutes, attempts, streak) {
     .join("");
   return `<div class="pagehead"><div><h1>Thư viện đề</h1><p>Chọn đề để luyện từng câu hoặc thi thử.</p></div><div class="buttons"><a class="button" download="De_mau.docx" href="${sampleUrl}">${icon("down")}Tải đề mẫu</a>${btn(icon("up") + "Nhập đề Word", "import")}</div></div>
     ${streakCard(streak)}
-    <div class="grid"><div class="stack"><section class="card"><div class="titleblock">${exams.length > 1 ? `<label class="field">Chọn đề<select id="exam-select">${opts}</select></label>` : ""}<div class="meta">${exam.builtin ? "Đề mẫu" : "Đề đã nhập"}</div><h2>${esc(exam.title)}</h2><p class="stats"><span>${icon("list")}${exam.questions.length} câu</span>${exam.minutes ? `<span>${icon("time")}${exam.minutes} phút</span>` : ""}<span>${fmt(exam.points)} điểm</span></p></div>${exam.notes?.length ? `<p class="warning" role="note">${exam.notes.map(esc).join(" ")}</p>` : ""}<h3 class="sectionhead">Cấu trúc đề</h3>${parts}${exam.questions.some((q) => q.type === "fill") ? `<div class="divider">${btn("Từ đồng nghĩa được chấp nhận", "aliases")}</div>` : ""}</section>
-    ${attempts.length ? `<section class="card"><h2>Bài đã bắt đầu</h2>${attempts.map((a) => `<div class="entry"><div><strong>${a.mode === "exam" ? "Luyện thi" : a.mode === "retry" ? "Ôn câu sai" : "Luyện tập"}</strong><p class="meta">${esc(new Date(a.started).toLocaleString("vi-VN"))} · ${Object.keys(a.results).length}/${a.ids.length} câu đã chấm</p></div><a class="button" href="#run/${encodeURIComponent(a.id)}">${a.status === "active" ? "Tiếp tục" : "Xem kết quả"}</a></div>`).join("")}</section>` : ""}</div>
+    <div class="grid"><div class="stack"><section class="card"><div class="titleblock">${exams.length > 1 ? `<label class="field">Chọn đề<select id="exam-select">${opts}</select></label>` : ""}<div class="meta">${exam.builtin ? "Đề mẫu" : "Đề đã nhập"}</div><h2>${esc(exam.title)}</h2><p class="stats"><span>${icon("list")}${exam.questions.length} câu</span>${exam.minutes ? `<span>${icon("time")}${esc(exam.minutes)} phút</span>` : ""}<span>${fmt(exam.points)} điểm</span></p></div>${exam.notes?.length ? `<p class="warning" role="note">${exam.notes.map(esc).join(" ")}</p>` : ""}<h3 class="sectionhead">Cấu trúc đề</h3>${parts}${exam.questions.some((q) => q.type === "fill") ? `<div class="divider">${btn("Từ đồng nghĩa được chấp nhận", "aliases")}</div>` : ""}</section>
+    ${attempts.length ? `<section class="card"><h2>Bài đã bắt đầu</h2>${attempts.map((a) => `<div class="entry"><div><strong>${a.mode === "exam" ? "Luyện thi" : a.mode === "retry" ? "Ôn câu sai" : "Luyện tập"}</strong><p class="meta">${esc(new Date(a.started).toLocaleString("vi-VN"))} · ${Object.keys(a.results).length}/${esc(a.ids.length)} câu đã chấm</p></div><a class="button" href="#run/${encodeURIComponent(a.id)}">${a.status === "active" ? "Tiếp tục" : "Xem kết quả"}</a></div>`).join("")}</section>` : ""}</div>
     <aside class="card"><h2>Làm đề này</h2>${[
       ["practice", "Luyện tập", "Nộp từng câu để xem đáp án."],
       ["exam", "Luyện thi", "Làm toàn đề và xem kết quả sau khi nộp."],
@@ -101,14 +101,14 @@ function feedback(q, a) {
       q.parts
         .map(
           (p, i) =>
-            `<div class="divider"><p><strong>Ý ${esc(p.label)}</strong> · ${esc(q.key[i])}</p>${!result && answer.text?.[i]?.trim() ? `<div class="buttons">${[true, false].map((ok) => `<label class="ans"><input type="radio" name="mark-${q.id}-${i}" data-mark="${i}" data-q="${q.id}" value="${ok}" ${answer.marks?.[i] === ok ? "checked" : ""}>${ok ? "Đúng" : "Sai"}</label>`).join("")}</div>` : `<small>${answer.marks?.[i] ? "Đúng" : answer.text?.[i]?.trim() ? "Sai" : "Bỏ trống"}</small>`}</div>`,
+            `<div class="divider"><p><strong>Ý ${esc(p.label)}</strong> · ${esc(q.key[i])}</p>${!result && answer.text?.[i]?.trim() ? `<div class="buttons">${[true, false].map((ok) => `<label class="ans"><input type="radio" name="mark-${esc(q.id)}-${i}" data-mark="${i}" data-q="${esc(q.id)}" value="${ok}" ${answer.marks?.[i] === ok ? "checked" : ""}>${ok ? "Đúng" : "Sai"}</label>`).join("")}</div>` : `<small>${answer.marks?.[i] ? "Đúng" : answer.text?.[i]?.trim() ? "Sai" : "Bỏ trống"}</small>`}</div>`,
         )
         .join("") +
       (!result
         ? btn(
             "Xác nhận điểm ca này",
             "confirm-case",
-            `data-q="${q.id}"`,
+            `data-q="${esc(q.id)}"`,
             "primary mt",
           )
         : "");
@@ -129,7 +129,7 @@ function figures(images, q, shared = false) {
   return images
     .map(
       (im, i) =>
-        `<button class="figure" data-action="photo" data-q="${q.id}" data-image="${i}" ${shared ? "data-case-image" : ""} aria-label="Phóng to hình câu ${esc(q.number ?? q.id)}"><span><img src="${esc(im.url)}" alt="${esc(im.caption || "Hình minh họa")}"><small>${esc(im.caption || "Xem hình")}</small></span></button>`,
+        `<button class="figure" data-action="photo" data-q="${esc(q.id)}" data-image="${i}" ${shared ? "data-case-image" : ""} aria-label="Phóng to hình câu ${esc(q.number ?? q.id)}"><span><img src="${esc(im.url)}" alt="${esc(im.caption || "Hình minh họa")}"><small>${esc(im.caption || "Xem hình")}</small></span></button>`,
     )
     .join("");
 }
@@ -141,14 +141,14 @@ function question(q, a, caseInfo, showCase) {
     ? `<details ${showCase ? "open" : ""}><summary>${esc(caseInfo.title)}</summary>${caseInfo.body.map((p) => `<p>${esc(p)}</p>`).join("")}${figures(caseInfo.images, q, true)}</details>`
     : "";
   const answers = ["single", "multi"].includes(q.type)
-    ? `<div class="answers">${q.choices.map((c) => `<label class="ans"><input data-q="${q.id}" data-choice="${esc(c.label)}" type="${q.type === "single" ? "radio" : "checkbox"}" name="answer-${q.id}" ${(r.choices || []).includes(c.label) ? "checked" : ""} ${dis}><span><b>${esc(c.label)}.</b> ${esc(c.text)}</span></label>`).join("")}</div>`
+    ? `<div class="answers">${q.choices.map((c) => `<label class="ans"><input data-q="${esc(q.id)}" data-choice="${esc(c.label)}" type="${q.type === "single" ? "radio" : "checkbox"}" name="answer-${esc(q.id)}" ${(r.choices || []).includes(c.label) ? "checked" : ""} ${dis}><span><b>${esc(c.label)}.</b> ${esc(c.text)}</span></label>`).join("")}</div>`
     : q.parts
         .map(
           (p, i) =>
-            `<label class="field">${q.type === "case" ? esc(p.label + ") " + p.text) : "Ô " + esc(p.label)}${q.type === "case" ? `<textarea data-q="${q.id}" data-part="${i}" ${dis}>${esc(r.text?.[i])}</textarea>` : `<input type="text" data-q="${q.id}" data-part="${i}" value="${esc(r.text?.[i])}" ${dis}>`}</label>`,
+            `<label class="field">${q.type === "case" ? esc(p.label + ") " + p.text) : "Ô " + esc(p.label)}${q.type === "case" ? `<textarea data-q="${esc(q.id)}" data-part="${i}" ${dis}>${esc(r.text?.[i])}</textarea>` : `<input type="text" data-q="${esc(q.id)}" data-part="${i}" value="${esc(r.text?.[i])}" ${dis}>`}</label>`,
         )
         .join("");
-  return `<article class="card q" id="q-${q.id}"><div class="meta">Câu ${esc(q.number ?? q.id)} · ${types[q.type]}</div>${context}<h2>${esc(q.prompt)}</h2>${q.body.map((p) => `<p>${esc(p)}</p>`).join("")}${figures(q.images, q)}${answers}${locked ? feedback(q, a) : ""}</article>`;
+  return `<article class="card q" id="q-${esc(q.id)}"><div class="meta">Câu ${esc(q.number ?? q.id)} · ${esc(types[q.type])}</div>${context}<h2>${esc(q.prompt)}</h2>${q.body.map((p) => `<p>${esc(p)}</p>`).join("")}${figures(q.images, q)}${answers}${locked ? feedback(q, a) : ""}</article>`;
 }
 function run(exam, a) {
   const submitted = a.status === "submitted",
@@ -170,7 +170,7 @@ function run(exam, a) {
       return btn(
         esc(q.number ?? q.id),
         "go",
-        `data-q="${q.id}" aria-label="Câu ${esc(q.number ?? q.id)}${status}"`,
+        `data-q="${esc(q.id)}" aria-label="Câu ${esc(q.number ?? q.id)}${status}"`,
         [a.current === q.id ? "active" : "", has ? "filled" : "", incorrect ? "incorrect" : ""].join(" "),
       );
     })
@@ -182,7 +182,7 @@ function run(exam, a) {
   return `<div class="pagehead"><div><p class="meta">${submitted ? "Kết quả" : a.mode === "exam" ? "Luyện thi" : a.mode === "retry" ? "Ôn câu sai" : "Luyện tập"}</p><h1>${esc(exam.title)}</h1></div></div>
     <div class="grid"><div class="stack">${submitted ? `<section class="card"><h2>${complete ? "Điểm bài làm" : "Điểm tạm tính"}</h2><div class="bigscore">${fmt(score)}${a.mode === "exam" ? " / " + fmt(qs.reduce((s, q) => s + q.points, 0)) : " điểm luyện tập"}</div>${!complete ? "<p>Đối chiếu các ca lâm sàng bên dưới để hoàn tất điểm.</p>" : ""}<a href="#wrong">Ôn lại câu sai</a></section>` : ""}
     ${(single ? [active] : qs).map((q, i, list) => question(q, a, exam.cases?.[q.caseId], i === 0 || list[i - 1].caseId !== q.caseId)).join("")}
-    ${single ? (!a.locked[a.current] ? btn("Nộp câu", "submit-one", "", "primary") : a.results[a.current] ? (next ? btn("Câu tiếp theo", "go", `data-q="${next}"`, "primary") : btn("Xem kết quả", "finish", "", "primary")) : "") : ""}</div>
+    ${single ? (!a.locked[a.current] ? btn("Nộp câu", "submit-one", "", "primary") : a.results[a.current] ? (next ? btn("Câu tiếp theo", "go", `data-q="${esc(next)}"`, "primary") : btn("Xem kết quả", "finish", "", "primary")) : "") : ""}</div>
     <aside class="card navbar">${submitted ? "" : `<div class="meta">${single ? "Thời gian làm câu" : "Thời gian còn lại"}</div><div class="clock" id="clock">${clock(single ? elapsed(a, a.current) : Math.ceil((a.deadline - (a.pause?.start ?? Date.now())) / 1000) * 1000)}</div>`}
     <details class="mt" id="navigator" ${innerWidth > 760 ? "open" : ""}><summary>Bảng chọn câu (${qs.length})</summary><div class="nums">${nav}</div></details>
     ${!single && !submitted ? btn("Nộp bài", "submit-exam", "", "primary wide mt") : ""}</aside></div>`;
@@ -200,7 +200,7 @@ function wrong(bank, exams) {
                 .sort((a, b) => a.q - b.q)
                 .map((w) => {
                   const q = e.questions.find((q) => q.id === w.q);
-                  return `<div class="entry"><div><strong>Câu ${esc(q?.number ?? w.q)}</strong><p>${esc(q?.prompt)}</p></div>${btn("Làm lại", "retry", `data-exam="${esc(e.id)}" data-q="${w.q}"`)}</div>`;
+                  return `<div class="entry"><div><strong>Câu ${esc(q?.number ?? w.q)}</strong><p>${esc(q?.prompt)}</p></div>${btn("Làm lại", "retry", `data-exam="${esc(e.id)}" data-q="${esc(w.q)}"`)}</div>`;
                 })
                 .join("")}</section>`,
           )

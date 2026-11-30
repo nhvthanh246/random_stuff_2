@@ -321,6 +321,9 @@ small,
   margin: 12px 0;
   font-weight: 550;
 }
+#upload[hidden] {
+  display: none;
+}
 input:not([type="radio"]):not([type="checkbox"]),
 textarea,
 select {

@@ -8,8 +8,8 @@ Dùng Node.js 22.12 trở lên. Từ thư mục dự án, chạy `npm ci` rồi 
 
 ## Triển khai trên Vercel và bật đồng bộ
 
-1. Tạo một dự án Supabase. Mở **SQL Editor** và chạy toàn bộ [migration đồng bộ](supabase/migrations/001_study_sync.sql). Bảng dữ liệu có chính sách đọc theo tài khoản. Hàm ghi kiểm tra người đăng nhập và phiên bản dữ liệu.
-2. Trong Supabase **Authentication**, bật đăng nhập bằng email và cho phép người dùng mới đăng ký nếu muốn người học tự tạo tài khoản. Ứng dụng gửi liên kết đăng nhập qua email. Để gửi cho người học ngoài nhóm quản trị dự án, cấu hình máy chủ SMTP cho Supabase. [Hướng dẫn email đăng nhập](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Thiết lập SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
+1. Mở **SQL Editor** của dự án Supabase. Với dự án mới, chạy lần lượt [001_study_sync.sql](supabase/migrations/001_study_sync.sql) và [002_permanent_sync_links.sql](supabase/migrations/002_permanent_sync_links.sql). Nếu trước đây đã chạy `001`, chỉ chạy `002`. Nên chạy `002` cùng lúc cập nhật web vì phiên bản cũ dùng quyền đồng bộ qua email.
+2. Migration `002` giữ nguyên các đề và bài làm đã đồng bộ. Người từng dùng email nên mở web trên thiết bị còn phiên đăng nhập, vào **Tài khoản → Lấy link đồng bộ** và lưu link. Nếu mọi thiết bị đều đã đăng xuất, quản trị viên cần xác minh chủ tài khoản và hỗ trợ khôi phục quyền truy cập vào dữ liệu cũ.
 3. Import kho mã vào Vercel. Chọn thư mục gốc chứa `package.json`, preset **Vite**, lệnh build `npm run build` và output `dist`. Trong **Environment Variables**, khai báo hai biến dưới đây cho môi trường muốn triển khai. Lấy giá trị từ hộp **Connect** hoặc mục **API Keys** của dự án Supabase. [Vite trên Vercel](https://vercel.com/docs/frameworks/frontend/vite)
 
    | Biến | Giá trị |
@@ -17,10 +17,10 @@ Dùng Node.js 22.12 trở lên. Từ thư mục dự án, chạy `npm ci` rồi 
    | `VITE_SUPABASE_URL` | Project URL, ví dụ `https://<project-ref>.supabase.co` |
    | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key dành cho trình duyệt. Khóa `anon` kiểu cũ cũng dùng được. Giữ khóa quản trị `service_role` và secret key ở phía máy chủ. |
 
-4. Deploy trên Vercel, sau đó đặt **Site URL** trong Supabase **Authentication → URL Configuration** thành địa chỉ HTTPS của web. Cho phép địa chỉ chuyển hướng `https://<tên-miền-của-bạn>/`. Thêm địa chỉ preview cụ thể nếu cần đăng nhập trên bản preview. Sau khi thay đổi biến môi trường Vercel, tạo deployment mới.
-5. Mở **Tài khoản**, nhập email và mở liên kết trên chính thiết bị đang đăng nhập. Làm tương tự trên thiết bị thứ hai với cùng email. Bắt đầu bài trên thiết bị thứ nhất, kiểm tra trạng thái **Đã đồng bộ**, rồi mở **Thư viện đề → Bài đã bắt đầu → Tiếp tục** trên thiết bị thứ hai.
+4. Deploy trên Vercel. Dùng tên miền production cố định khi lấy link cho người học. Sau khi thay đổi biến môi trường, tạo deployment mới.
+5. Trên thiết bị thứ nhất, vào **Tài khoản → Lấy link đồng bộ → Sao chép link**. Khi trạng thái hiện **Đã đồng bộ**, mở link trên trình duyệt khác để thấy cùng đề và tiếp tục bài đang làm. Ai giữ link đều có quyền xem và sửa dữ liệu của tài khoản. Link dùng lại được và không có ngày hết hạn. Để link tiếp tục hoạt động, cần duy trì tên miền và dữ liệu Supabase.
 
-Để bật đồng bộ khi chạy local, sao chép `.env.example` thành `.env.local`, điền hai giá trị và khởi động lại Vite. Cho phép địa chỉ local của Vite trong cấu hình redirect của Supabase.
+Để bật đồng bộ khi chạy local, sao chép `.env.example` thành `.env.local`, điền hai giá trị và khởi động lại Vite.
 
 ## Sử dụng
 
@@ -32,4 +32,4 @@ Dùng Node.js 22.12 trở lên. Từ thư mục dự án, chạy `npm ci` rồi 
 - **Luyện thi.** Chọn số phút trước khi bắt đầu. Bảng số câu chuyển đến từng câu trong toàn đề. Mở ảnh lớn tạm dừng đồng hồ ở cả hai chế độ. Khi hết giờ, ứng dụng nộp bài. Nếu đóng trình duyệt, hạn chót vẫn được lưu và được kiểm tra khi mở lại.
 - **Ca lâm sàng.** Sau khi nộp, đối chiếu từng ý đã trả lời với đáp án mẫu và xác nhận điểm. Điểm toàn bài là điểm tạm tính cho đến khi hoàn tất bước này.
 - **Câu sai.** Câu bỏ trống hoặc mới đúng một phần được gom theo đề, mỗi câu xuất hiện một lần. Làm lại đúng toàn bộ sẽ gỡ câu khỏi danh sách.
-- **Đồng bộ.** Trước khi đăng nhập, bài làm nằm trên trình duyệt hiện tại. Trong **Tài khoản**, chọn **Chép bài trên thiết bị vào tài khoản** để đưa các mục chưa có lên tài khoản. Sau khi đăng nhập, ứng dụng lưu thay đổi trên thiết bị trước và đồng bộ khi có mạng. Khi hai thiết bị sửa cùng một bài dựa trên hai bản khác nhau, web hiển thị lựa chọn giữ bản thiết bị hoặc lấy bản tài khoản.
+- **Đồng bộ.** Khi tạo tài khoản bằng nút lấy link lần đầu, các đề đã nhập và bài làm trên trình duyệt đó được đưa vào tài khoản. Mở một link có sẵn sẽ chuyển sang tài khoản của link. Nếu còn bài cục bộ riêng, bạn có thể chọn **Chép bài trên thiết bị vào tài khoản**. Những lần sau, trình duyệt tự mở lại tài khoản đã dùng. Ứng dụng lưu thay đổi trên thiết bị trước và đồng bộ khi có mạng. Khi hai thiết bị sửa cùng một bài, bạn có thể chọn bản cần giữ.
