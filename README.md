@@ -24,6 +24,8 @@ Dùng Node.js 22.12 trở lên. Từ thư mục dự án, chạy `npm ci` rồi 
 
 ## Sử dụng
 
+- **Kho đề từ Google Sheets.** Trong [bảng Tổng hợp đề](https://docs.google.com/spreadsheets/d/1YFg_ZY1uqPjKds_6slPWhVf3ynVyNeONOldQZyYQsRo/edit), mỗi tab là một môn. Để thêm đề, chèn chip tệp Word hoặc dán liên kết Google Drive/Google Docs vào một ô của tab tương ứng. Với đề muốn mọi người làm trực tiếp, đặt quyền xem của cả bảng và tệp thành **Bất kỳ ai có đường liên kết → Người xem** và cho phép tải tệp. Web đọc danh sách khi mở và kiểm tra lại mỗi phút khi trang đang hiển thị. Đề xuất hiện trong **Thư viện đề** và **Quản lý đề**. Khi người học mở đề lần đầu, web đọc nội dung Word và lưu cùng bài làm trên thiết bị hoặc tài khoản đồng bộ. Nếu Drive yêu cầu quyền xem hoặc Word thiếu cấu trúc để chấm điểm, có thể bấm **Mở tệp gốc**. Đề đã lưu để học vẫn dùng được nếu sau này gỡ liên kết khỏi bảng.
+
 - **Quản lý đề theo môn.** Sau khi chọn tệp Word, chọn môn có sẵn hoặc **Tạo môn mới**, rồi bấm **Lưu đề**. Môn ban đầu là **Chung**. Các đề đã nhập trước đây cũng nằm ở đây. Vào **Quản lý đề → Thư mục** để mở một môn, chọn đề để học hoặc **Chuyển môn**. Chế độ **Mạng lưới** hiển thị liên kết từ kho đề đến từng môn và từng đề. Bấm nút môn để mở thư mục, bấm nút đề để học. Các môn và cách phân đề được đồng bộ cùng tài khoản.
 
 - **Chuỗi ngày học.** Thư viện hiển thị chuỗi hiện tại và kỷ lục trên tất cả các đề. Theo giờ Việt Nam, mỗi ngày có ít nhất một câu đã trả lời và nộp được tính một lần, dù đúng hay sai. Luyện tập và ôn câu sai ghi nhận lúc nộp câu. Luyện thi ghi nhận lúc nộp bài hoặc hết giờ. Chuỗi tính cả lịch sử đã lưu. Với câu luyện tập cũ chỉ có thời điểm chấm, ứng dụng dùng ngày chấm.

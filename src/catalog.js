@@ -1,11 +1,13 @@
 import { btn, esc, icon } from "./views.js";
 import { groupExams, subjectOf, subjects } from "./subjects.js";
+import { sourceUrl } from "./sheet.js";
 
 const folderLink = (id) => "#manage/folders/" + encodeURIComponent(id);
-const examLink = (id) => "#library/" + encodeURIComponent(id);
+const examLink = (exam) => exam.driveId ? "#sheet/" + encodeURIComponent(exam.driveId) : "#library/" + encodeURIComponent(exam.id);
+const examDetail = (exam) => exam.driveId ? "Google Sheets" : exam.questions.length + " câu";
 
-export function subjectForm(data, exam, importing, suggested) {
-  const options = subjects(data).map(({ id, name }) =>
+export function subjectForm(data, exam, importing, suggested, available = subjects(data)) {
+  const options = available.map(({ id, name }) =>
     `<option value="${esc(id)}" ${id === (suggested ?? subjectOf(data, exam.id)) ? "selected" : ""}>${esc(name)}</option>`
   ).join("");
   return `<p class="subject-exam">${icon("file")}${esc(exam.title)}</p>
@@ -23,7 +25,7 @@ function folders(groups, current) {
     ).join("")}</div></section>`;
   return `<section class="card"><nav class="folder-path" aria-label="Đường dẫn thư mục"><a href="#manage/folders">Tất cả các môn</a><span aria-hidden="true">›</span><strong>${esc(current.name)}</strong></nav>
     ${current.exams.length ? `<ul class="exam-files">${current.exams.map((exam) =>
-      `<li><a href="${esc(examLink(exam.id))}">${icon("file")}<span><strong>${esc(exam.title)}</strong><small>${exam.questions.length} câu${exam.fileName ? " · " + esc(exam.fileName) : ""}</small></span></a>${btn("Chuyển môn", "move-exam", `data-exam="${esc(exam.id)}" aria-label="Chuyển môn cho ${esc(exam.title)}"`)}</li>`
+      `<li><a href="${esc(examLink(exam))}">${icon("file")}<span><strong>${esc(exam.title)}</strong><small>${examDetail(exam)}${exam.fileName ? " · " + esc(exam.fileName) : ""}</small></span></a>${exam.driveId ? `<a class="button source-file" target="_blank" rel="noreferrer" href="${esc(sourceUrl(exam))}">Mở tệp gốc</a>` : btn("Chuyển môn", "move-exam", `data-exam="${esc(exam.id)}" aria-label="Chuyển môn cho ${esc(exam.title)}"`)}</li>`
     ).join("")}</ul>` : "<p>Môn này chưa có đề. Chọn <strong>Nhập đề Word</strong> để thêm đề.</p>"}</section>`;
 }
 
@@ -68,7 +70,7 @@ function network(groups, compact) {
         const offset = i - (group.exams.length - 1) / 2;
         const leaf = { x: hub.x + dir * (compact ? 139 : 213), y: hub.y + offset * row - (group.exams.length === 1 ? tilt * 0.65 : 0) };
         edge(hub, leaf);
-        node("exam", leaf, exam.title, examLink(exam.id), exam.questions.length + " câu");
+        node("exam", leaf, exam.title, examLink(exam), examDetail(exam));
       });
       top += size;
     }

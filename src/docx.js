@@ -10,9 +10,15 @@ const fail = (message) => {
   throw new Error(message);
 };
 
-function readRubric(keys) {
+function readRubric(keys, header) {
   const line = keys.find((p) => /^Cách chấm/i.test(p.text))?.text;
-  if (!line) fail("Thiếu dòng “Cách chấm gợi ý” trong phần đáp án.");
+  if (!line) {
+    const perQuestion = header.join(" ").match(/Thang điểm\s*:\s*mỗi câu\s+(\d+(?:[,.]\d+)?)\s*điểm/i);
+    if (!perQuestion) fail("Chưa tìm thấy cách chấm hoặc thang điểm trong đề Word.");
+    const points = Number(perQuestion[1].replace(",", "."));
+    const partial = header.some((s) => /chỉ tính điểm khi chọn đủ và chính xác tất cả/i.test(s)) ? 0 : undefined;
+    return { uniform: { points, partial, unit: "câu" } };
+  }
   const weights = {};
   for (const rule of line.split(/(?=Phần\s+[IV]+\s*:)/i)) {
     const m = rule.match(
@@ -127,11 +133,11 @@ export async function importExam(buffer) {
     .map((p) => p.text)
     .filter(Boolean);
   const keys = lines.slice(end + 1);
-  const weights = readRubric(keys);
+  const weights = readRubric(keys, header);
   const title =
     keys
-      .find((p) => /^Đề(?: thi)?\s*:/i.test(p.text))
-      ?.text.replace(/^Đề(?: thi)?\s*:\s*/i, "") ||
+      .find((p) => /^Đề(?: thi)?(?: \d+)?\s*:/i.test(p.text))
+      ?.text.replace(/^Đề(?: thi)?(?: \d+)?\s*:\s*/i, "") ||
     header[1] ||
     header[0];
   const minutes = Number(
@@ -140,12 +146,12 @@ export async function importExam(buffer) {
   const byNumber = new Map();
   const cases = {};
   const ranges = [];
-  let type, rubric, parent, q;
+  let type, rubric, parent, caseGroup, q;
   for (const { text, images } of lines.slice(first, end)) {
     const heading = text.match(section);
     if (heading) {
       type = sectionType(text);
-      rubric = weights[heading[1].toUpperCase()];
+      rubric = weights[heading[1].toUpperCase()] || weights.uniform;
       const range = text.match(/\(\s*câu\s+(\d+)\s*[-–—]\s*(\d+)\s*\)/i);
       if (range)
         ranges.push({
@@ -154,6 +160,14 @@ export async function importExam(buffer) {
           end: Number(range[2]),
         });
       parent = null;
+      caseGroup = null;
+      q = null;
+      continue;
+    }
+    const caseHeading = type === "case" && text.match(/^(?:CASE|CA)\s+(\d+)\s*[—–:-]\s*.+/i);
+    if (caseHeading) {
+      caseGroup = "case-" + caseHeading[1];
+      cases[caseGroup] = { title: text, body: [], images: [...images] };
       q = null;
       continue;
     }
@@ -174,7 +188,8 @@ export async function importExam(buffer) {
         );
       q = {
         number,
-        type: child ? "single" : type,
+        type: caseGroup && /\(chọn (?:tất cả|nhiều)/i.test(text) ? "multi" :
+          child || (caseGroup && /\(chọn (?:một|1)/i.test(text)) ? "single" : type,
         prompt: start[2],
         body: [],
         images: [],
@@ -184,6 +199,7 @@ export async function importExam(buffer) {
         explanation: [],
         points: rubric.points,
       };
+      if (caseGroup) q.caseId = caseGroup;
       if (child) {
         cases[parent.number] ??= {
           title: parent.prompt,
@@ -192,14 +208,20 @@ export async function importExam(buffer) {
         };
         q.caseId = parent.number;
       } else parent = type === "case" ? q : null;
-      if (type === "multi") {
+      if (q.type === "multi") {
         if (!(rubric.partial >= 0 && rubric.partial <= q.points))
           fail("Chưa đọc được điểm khi sai hoặc thiếu một phương án.");
         q.partialPoints = rubric.partial;
       }
       byNumber.set(number, q);
     }
-    if (!q) continue;
+    if (!q) {
+      if (caseGroup) {
+        if (text) cases[caseGroup].body.push(text);
+        cases[caseGroup].images.push(...images);
+      }
+      continue;
+    }
     q.images.push(...images);
     if (start || !text || /^[—–-]+\s*HẾT/i.test(text)) continue;
     if (/^Hình\s+[A-Z]?\d+[.:]/i.test(text) && q.images.length) {
@@ -229,14 +251,14 @@ export async function importExam(buffer) {
       if (!q) fail("Đáp án không khớp câu " + start[1] + ".");
       const key = start[2]
         .replace(/^\s*:\s*/, "")
-        .replace(/\s*\(Độ khó\s*:[^()]*\)\s*$/i, "")
+        .replace(/\s*\(?Độ khó\s*:.*$/i, "")
         .trim();
       if (q.type === "fill") {
         const entries = [
           ...key.matchAll(/\((\d+)\)\s*(.*?)(?=\s*;?\s*\(\d+\)|$)/g),
         ];
         const blanks = [
-          ...[q.prompt, ...q.body].join(" ").matchAll(/\((\d+)\)\s*_{2,}/g),
+          ...[q.prompt, ...q.body].join(" ").matchAll(/\((\d+)\)\s*(?:_{2,}|…+|\.{3,})/g),
         ];
         q.parts = blanks.map((m) => ({ label: m[1] }));
         q.key = q.parts.map((p) =>
@@ -265,11 +287,11 @@ export async function importExam(buffer) {
   // above them for subquestions, retaining their printed labels (e.g. 61.10).
   let nextId =
     questions.reduce(
-      (max, q) => (q.caseId ? max : Math.max(max, Number(q.number))),
+      (max, q) => (q.number.includes(".") ? max : Math.max(max, Number(q.number))),
       0,
     ) + 1;
   for (const item of questions) {
-    item.id = item.caseId ? nextId++ : Number(item.number);
+    item.id = item.number.includes(".") ? nextId++ : Number(item.number);
     const choice = ["single", "multi"].includes(item.type);
     const valid = choice
       ? item.choices.length >= 2 &&

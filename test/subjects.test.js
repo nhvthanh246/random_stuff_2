@@ -2,6 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { assignSubject, groupExams, subjectOf, subjects } from "../src/subjects.js";
 
+test("sheet tabs and local subjects share a folder without writing to the workspace", () => {
+  const data = { "subject:dược lý": "Dược lý", "exam-subject:local": "dược lý" };
+  const snapshot = structuredClone(data);
+  const groups = groupExams(data, [
+    { id: "local", title: "Bài 1" },
+    { id: "sheet-a", title: "Bài 2", sourceSubject: "  DƯỢC LÝ  " },
+    { id: "sheet-b", title: "Bài 3", sourceSubject: "THNK3 " },
+  ]);
+  assert.deepEqual(groups.map((g) => [g.name, g.exams.length]), [["Chung", 0], ["Dược lý", 2], ["THNK3", 1]]);
+  assert.deepEqual(data, snapshot);
+});
+
 test("a new workspace and legacy exams share the built-in Chung folder", () => {
   const exam = { id: "old", title: "Đề cũ" };
   const data = { "exam:old": exam, "attempt:1": { examId: "old" } };

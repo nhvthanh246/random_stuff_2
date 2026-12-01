@@ -2,6 +2,7 @@ import "./style.css";
 import { importExam } from "./docx.js";
 import { catalogView, mountNetwork, sizeNetwork, subjectForm } from "./catalog.js";
 import { assignSubject, subjects } from "./subjects.js";
+import { fetchCatalog, fetchWord, refreshInterval, savedCatalog, sourceUrl } from "./sheet.js";
 import { sampleAliases } from "./grading.js";
 import { cloud, createLink, currentLink, legacyOwner, openLink, Workspace } from "./sync.js";
 import { studyDay, studyStreak } from "./streak.js";
@@ -40,6 +41,8 @@ let ws,
 let queue = Promise.resolve(),
   lastRoute = "";
 let graphZoom = 1, dialogRoute;
+let sheetEntries = savedCatalog(), sheetChecked = 0, sheetRequest, sheetIssue = "";
+let openingWord, openIssue = "";
 const tab = crypto.randomUUID();
 function notice(message) {
   const out = document.querySelector("#flash");
@@ -68,6 +71,7 @@ const exams = () => [
   ...Object.entries(ws.data)
     .filter(([k, e]) => k.startsWith("exam:") && e.id !== sample.id)
     .map(([, e]) => e),
+  ...sheetEntries.filter((entry) => !examBy(ws.data["sheet-file:" + entry.driveId])),
 ];
 const examBy = (id) => (id === sample.id ? sample : ws.data["exam:" + id]);
 const attempts = () =>
@@ -83,6 +87,74 @@ const current = () => ws?.data[attemptKey(route().id)];
 const selectedExam = () => examBy(selected) || sample;
 const acceptedTerms = (ex) =>
   ws.data["aliases:" + ex.id] ?? (ex.builtin ? sampleAliases(ex) : {});
+
+function refreshSheet(force = false) {
+  if (sheetRequest) return sheetRequest;
+  if (!force && Date.now() - sheetChecked < refreshInterval) return;
+  sheetChecked = Date.now();
+  const before = sheetEntries, oldIssue = sheetIssue;
+  sheetRequest = fetchCatalog().then((entries) => {
+    sheetEntries = entries;
+    sheetIssue = "";
+  }).catch(() => {
+    sheetIssue = "Chưa cập nhật được danh sách từ Google Sheets.";
+  }).finally(() => {
+    sheetRequest = null;
+    if ((oldIssue !== sheetIssue || JSON.stringify(before) !== JSON.stringify(sheetEntries)) &&
+        ["library", "manage", "sheet"].includes(route().page)) draw();
+  });
+  return sheetRequest;
+}
+
+function sheetPage(id) {
+  const entry = sheetEntries.find((e) => e.driveId === id);
+  return `<div class="pagehead"><h1>${esc(entry?.title || "Đề từ Google Sheets")}</h1></div>
+    <section class="card narrow"><p role="status">${esc(openIssue || "Đang mở đề Word…")}</p>
+    <div class="buttons">${openIssue ? btn("Thử lại", "retry-sheet-file") : ""}${entry ? `<a class="button" href="${esc(sourceUrl(entry))}" target="_blank" rel="noreferrer">Mở tệp gốc</a>` : ""}<a href="#manage">Về quản lý đề</a></div></section>`;
+}
+
+async function openSheetFile(id) {
+  openingWord?.abort();
+  const controller = new AbortController();
+  openingWord = controller;
+  const store = ws;
+  const currentView = () => !controller.signal.aborted && store === ws && location.hash === "#sheet/" + id;
+  const useExam = (exam) => {
+    selected = exam.id;
+    minutes = exam.minutes;
+    location.replace("#library/" + exam.id);
+  };
+  openIssue = "";
+  draw();
+  try {
+    const previous = examBy(store.data["sheet-file:" + id]);
+    if (previous) return useExam(previous);
+    if (!sheetEntries.some((e) => e.driveId === id)) await refreshSheet(true);
+    if (!currentView()) return;
+    const entry = sheetEntries.find((e) => e.driveId === id);
+    if (!entry) throw new Error(sheetIssue || "Tệp này không còn trong bảng đề.");
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]);
+    const exam = await importExam(await fetchWord(entry, signal));
+    if (!currentView()) return;
+    exam.fileName = entry.fileName;
+    await store.edit((data) => {
+      const key = "exam:" + exam.id;
+      if (exam.id !== sample.id && !Object.hasOwn(data, key)) {
+        data[key] = exam;
+        assignSubject(data, exam.id, "", entry.sourceSubject);
+      }
+      data["sheet-file:" + id] = exam.id;
+    });
+    if (ws === store) schedule();
+    if (currentView()) useExam(exam);
+  } catch (error) {
+    if (currentView()) {
+      openIssue = error.name === "TimeoutError" ? "Tải tệp quá lâu. Hãy thử lại." : error.message;
+      draw();
+    }
+  }
+}
+
 function dialogBox(title, body, cls = "") {
   if (dialog.open) dialog.close();
   dialogRoute = location.hash;
@@ -136,6 +208,7 @@ function draw() {
   const ex = selectedExam();
   let html;
   if (page === "account") html = account();
+  else if (page === "sheet") html = sheetPage(id);
   else if (page === "manage") html = catalogView(ws.data, exams(), id, folder);
   else if (page === "wrong") html = wrong(bank(), exams());
   else if (page === "run") {
@@ -156,6 +229,8 @@ function draw() {
       studyStreak(history),
     );
   }
+  if (sheetIssue && ["library", "manage"].includes(page))
+    html += `<div class="warning" role="status">${esc(sheetIssue)} ${btn("Thử lại", "refresh-sheet")}</div>`;
   if (ws.conflicts.length)
     html =
       `<div class="warning" id="conflict-banner">Hai thiết bị đã sửa cùng dữ liệu. ${btn("Xem thay đổi", "conflict")}</div>` +
@@ -220,6 +295,8 @@ async function showLink(button) {
 }
 
 async function onRoute() {
+  openingWord?.abort();
+  openIssue = "";
   const old = lastRoute;
   lastRoute = location.hash;
   if (dialog.open && dialogRoute !== lastRoute) dialog.close();
@@ -241,6 +318,7 @@ async function onRoute() {
     lastRoute = location.hash;
   }
   const destination = route();
+  if (destination.page === "sheet") void openSheetFile(destination.id);
   if (destination.page === "library" && destination.id && examBy(destination.id)) {
     selected = destination.id;
     minutes = selectedExam().minutes;
@@ -342,9 +420,10 @@ async function closePhoto() {
 function chooseSubject(exam, importing) {
   const store = ws;
   const { page, id, folder } = route();
+  const available = subjects(ws.data, sheetEntries.map((e) => e.sourceSubject));
   const suggested = importing && !examBy(exam.id) && page === "manage" && id === "folders"
-    ? subjects(ws.data).find((s) => s.id === folder)?.id : undefined;
-  dialogBox(importing ? "Lưu đề vào môn" : "Chuyển đề sang môn", subjectForm(ws.data, exam, importing, suggested));
+    ? available.find((s) => s.id === folder)?.id : undefined;
+  dialogBox(importing ? "Lưu đề vào môn" : "Chuyển đề sang môn", subjectForm(ws.data, exam, importing, suggested, available));
   const form = dialog.querySelector("#subject-form");
   const { subject, newSubject } = form.elements;
   subject.addEventListener("change", () => {
@@ -362,7 +441,7 @@ function chooseSubject(exam, importing) {
       newSubject.reportValidity();
       return;
     }
-    const subjectId = subject.value, name = newSubject.value;
+    const name = subject.value ? available.find((s) => s.id === subject.value).name : newSubject.value;
     const save = form.querySelector('[type="submit"]');
     if (save.disabled) return;
     save.disabled = true;
@@ -373,7 +452,7 @@ function chooseSubject(exam, importing) {
         await edit((data) => {
           if (importing && exam.id !== sample.id && !Object.hasOwn(data, "exam:" + exam.id))
             data["exam:" + exam.id] = exam;
-          target = assignSubject(data, exam.id, subjectId, name);
+          target = assignSubject(data, exam.id, "", name);
         });
         dialog.close();
         if (importing) {
@@ -397,6 +476,8 @@ async function click(el) {
     ex = selectedExam(),
     a = current();
   if (action === "import") return upload.click();
+  if (action === "retry-sheet-file") { void openSheetFile(route().id); return; }
+  if (action === "refresh-sheet") { void refreshSheet(true); return; }
   if (action === "move-exam") {
     const exam = examBy(el.dataset.exam);
     if (exam) chooseSubject(exam, false);
@@ -643,6 +724,8 @@ document.addEventListener("input", (event) => {
 });
 document.addEventListener("change", (event) => {
   if (event.target.id === "exam-select") {
+    const entry = sheetEntries.find((e) => e.id === event.target.value);
+    if (entry) { location.hash = "sheet/" + entry.driveId; return; }
     selected = event.target.value;
     minutes = selectedExam().minutes;
     if (route().id) history.replaceState(history.state, "", "#library/" + selected);
@@ -664,7 +747,7 @@ document.addEventListener("change", (event) => {
 addEventListener("hashchange", () => {
   if (ws) job(onRoute);
 });
-addEventListener("online", () => schedule());
+addEventListener("online", () => { schedule(); void refreshSheet(true); });
 matchMedia("(max-width: 640px)").addEventListener("change", () => {
   if (route().page === "manage" && route().id === "graph") draw();
 });
@@ -672,6 +755,7 @@ addEventListener("resize", () => sizeNetwork(graphZoom));
 addEventListener("focus", () => schedule());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && photo && dialog.open) dialog.close();
+  if (!document.hidden && ws) void refreshSheet();
 });
 async function init() {
   const res = await fetch(sampleUrl);
@@ -700,6 +784,8 @@ async function init() {
     }
   }
   await onRoute();
+  void refreshSheet();
+  setInterval(() => { if (!document.hidden) void refreshSheet(true); }, refreshInterval);
   setInterval(() => {
     if (!document.hidden) schedule();
   }, 15000);

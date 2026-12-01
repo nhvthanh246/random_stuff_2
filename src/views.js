@@ -62,7 +62,7 @@ function library(exams, exam, mode, minutes, attempts, streak) {
   const opts = exams
     .map(
       (e) =>
-        `<option value="${esc(e.id)}" ${e.id === exam.id ? "selected" : ""}>${esc(e.title)} · ${esc(e.questions.length)} câu</option>`,
+        `<option value="${esc(e.id)}" ${e.id === exam.id ? "selected" : ""}>${esc(e.title)} · ${e.driveId ? esc(e.sourceSubject) : esc(e.questions.length) + " câu"}</option>`,
     )
     .join("");
   const parts = Object.entries(types)

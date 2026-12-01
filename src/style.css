@@ -568,6 +568,7 @@ main:focus {
 }
 .exam-files a { flex: 1; min-width: 0; padding: 8px 4px; border-radius: 6px; }
 .exam-files button { flex-shrink: 0; }
+.exam-files a.source-file { flex: none; padding: 8px 15px; }
 .network-card { padding: 0; overflow: hidden; }
 .network-tools { justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .network-legend { color: var(--sub); font-size: 14px; gap: 14px; }
