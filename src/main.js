@@ -1,5 +1,7 @@
 import "./style.css";
 import { importExam } from "./docx.js";
+import { catalogView, mountNetwork, sizeNetwork, subjectForm } from "./catalog.js";
+import { assignSubject, subjects } from "./subjects.js";
 import { sampleAliases } from "./grading.js";
 import { cloud, createLink, currentLink, legacyOwner, openLink, Workspace } from "./sync.js";
 import { studyDay, studyStreak } from "./streak.js";
@@ -37,6 +39,7 @@ let ws,
   flashTimer;
 let queue = Promise.resolve(),
   lastRoute = "";
+let graphZoom = 1, dialogRoute;
 const tab = crypto.randomUUID();
 function notice(message) {
   const out = document.querySelector("#flash");
@@ -53,8 +56,12 @@ function job(fn) {
   return queue;
 }
 function route() {
-  const [page, id] = location.hash.slice(1).split("/");
-  return { page: page || "library", id };
+  const [page, id, encodedFolder] = location.hash.slice(1).split("/");
+  let folder;
+  if (page === "manage" && encodedFolder) {
+    try { folder = decodeURIComponent(encodedFolder); } catch { folder = undefined; }
+  }
+  return { page: page || "library", id, folder };
 }
 const exams = () => [
   sample,
@@ -78,6 +85,7 @@ const acceptedTerms = (ex) =>
   ws.data["aliases:" + ex.id] ?? (ex.builtin ? sampleAliases(ex) : {});
 function dialogBox(title, body, cls = "") {
   if (dialog.open) dialog.close();
+  dialogRoute = location.hash;
   dialog.className = cls;
   dialog.innerHTML = `<div class="dialoghead"><h2>${esc(title)}</h2>${btn("Đóng", "close")}</div>${body}`;
   dialog.showModal();
@@ -123,11 +131,12 @@ function refreshStreak(force = false) {
 
 function draw() {
   if (!ws || !sample) return;
-  const { page, id } = route();
+  const { page, id, folder } = route();
   document.querySelector("#header").innerHTML = header(page);
   const ex = selectedExam();
   let html;
   if (page === "account") html = account();
+  else if (page === "manage") html = catalogView(ws.data, exams(), id, folder);
   else if (page === "wrong") html = wrong(bank(), exams());
   else if (page === "run") {
     const a = ws.data[attemptKey(id)],
@@ -152,6 +161,7 @@ function draw() {
       `<div class="warning" id="conflict-banner">Hai thiết bị đã sửa cùng dữ liệu. ${btn("Xem thay đổi", "conflict")}</div>` +
       html;
   app.innerHTML = html;
+  if (page === "manage" && id === "graph") mountNetwork(graphZoom);
   document.title =
     (app.querySelector("h1,h2")?.textContent || "Thư viện đề") + " · Sổ ôn tập";
 }
@@ -160,6 +170,7 @@ async function useWorkspace(owner = "guest", token = null) {
   if (ws?.owner === owner && ws.token === token) return;
   if (dialog.open) dialog.close();
   photo = null;
+  graphZoom = 1;
   ws = new Workspace(owner, token);
   await ws.load();
   selected = sample.id;
@@ -211,7 +222,7 @@ async function showLink(button) {
 async function onRoute() {
   const old = lastRoute;
   lastRoute = location.hash;
-  if (dialog.open) dialog.close();
+  if (dialog.open && dialogRoute !== lastRoute) dialog.close();
   const oldId = old.startsWith("#run/") ? old.slice(5) : null,
     prev = ws?.data[attemptKey(oldId)];
   if (prev?.status === "active" && prev.mode !== "exam" && old !== lastRoute) {
@@ -228,6 +239,11 @@ async function onRoute() {
     if (ws?.token && ws.token !== token) await ws.sync();
     await enterLink(token);
     lastRoute = location.hash;
+  }
+  const destination = route();
+  if (destination.page === "library" && destination.id && examBy(destination.id)) {
+    selected = destination.id;
+    minutes = selectedExam().minutes;
   }
   const a = current();
   if (a?.status === "active" && (a.pause || (!a.since && a.mode !== "exam"))) {
@@ -323,12 +339,73 @@ async function closePhoto() {
   });
   draw();
 }
+function chooseSubject(exam, importing) {
+  const store = ws;
+  const { page, id, folder } = route();
+  const suggested = importing && !examBy(exam.id) && page === "manage" && id === "folders"
+    ? subjects(ws.data).find((s) => s.id === folder)?.id : undefined;
+  dialogBox(importing ? "Lưu đề vào môn" : "Chuyển đề sang môn", subjectForm(ws.data, exam, importing, suggested));
+  const form = dialog.querySelector("#subject-form");
+  const { subject, newSubject } = form.elements;
+  subject.addEventListener("change", () => {
+    const creating = subject.value === "";
+    newSubject.closest("label").hidden = !creating;
+    newSubject.disabled = !creating;
+    newSubject.required = creating;
+    if (creating) newSubject.focus();
+  });
+  newSubject.addEventListener("input", () => newSubject.setCustomValidity(""));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!subject.value && !newSubject.value.trim()) {
+      newSubject.setCustomValidity("Hãy nhập tên môn.");
+      newSubject.reportValidity();
+      return;
+    }
+    const subjectId = subject.value, name = newSubject.value;
+    const save = form.querySelector('[type="submit"]');
+    if (save.disabled) return;
+    save.disabled = true;
+    job(async () => {
+      if (ws !== store || !dialog.open || !form.isConnected) return;
+      try {
+        let target;
+        await edit((data) => {
+          if (importing && exam.id !== sample.id && !Object.hasOwn(data, "exam:" + exam.id))
+            data["exam:" + exam.id] = exam;
+          target = assignSubject(data, exam.id, subjectId, name);
+        });
+        dialog.close();
+        if (importing) {
+          selected = exam.id;
+          minutes = exam.minutes;
+          if (page === "library" && id) history.replaceState(history.state, "", "#library/" + exam.id);
+        }
+        if (page === "manage" && id !== "graph") location.hash = "manage/folders/" + encodeURIComponent(target.id);
+        draw();
+        notice(`${importing ? "Đã lưu đề vào" : "Đã chuyển đề sang"} môn ${target.name}.`);
+      } finally {
+        save.disabled = false;
+      }
+    });
+  });
+}
+
 async function click(el) {
   const action = el.dataset.action,
     qid = Number(el.dataset.q),
     ex = selectedExam(),
     a = current();
   if (action === "import") return upload.click();
+  if (action === "move-exam") {
+    const exam = examBy(el.dataset.exam);
+    if (exam) chooseSubject(exam, false);
+    return;
+  }
+  if (action === "zoom-in" || action === "zoom-out") {
+    graphZoom = Math.min(3, Math.max(0.5, graphZoom + (action === "zoom-in" ? 0.25 : -0.25)));
+    return sizeNetwork(graphZoom);
+  }
   if (action === "close") return dialog.close();
   if (action === "mode") {
     mode = el.dataset.mode;
@@ -406,7 +483,9 @@ async function click(el) {
           ? "Câu sai " + k.split(":").at(-1)
           : k.startsWith("aliases:")
             ? "Từ đồng nghĩa"
-            : "Đề đã nhập";
+            : k.startsWith("exam-subject:")
+              ? "Môn của đề · " + (examBy(k.slice("exam-subject:".length))?.title || "Đề đã nhập")
+              : k.startsWith("subject:") ? "Tên môn · " + (value || k.slice(8)) : "Đề đã nhập";
     });
     return dialogBox(
       "Chọn bản cần giữ",
@@ -566,23 +645,19 @@ document.addEventListener("change", (event) => {
   if (event.target.id === "exam-select") {
     selected = event.target.value;
     minutes = selectedExam().minutes;
+    if (route().id) history.replaceState(history.state, "", "#library/" + selected);
     draw();
   }
   if (event.target === upload && upload.files[0]) {
     const file = upload.files[0];
+    const store = ws, from = location.hash;
     upload.value = "";
     job(async () => {
       if (!file.name.toLowerCase().endsWith(".docx"))
         throw new Error("Chọn tệp Word .docx theo mẫu.");
       const exam = await importExam(await file.arrayBuffer());
-      if (exam.id !== sample.id)
-        await edit((d) => {
-          d["exam:" + exam.id] = exam;
-        });
-      selected = exam.id;
-      minutes = exam.minutes;
-      draw();
-      notice(`Đã đọc ${exam.questions.length} câu từ đề Word.`);
+      exam.fileName = file.name;
+      if (ws === store && location.hash === from) chooseSubject(exam, true);
     });
   }
 });
@@ -590,6 +665,10 @@ addEventListener("hashchange", () => {
   if (ws) job(onRoute);
 });
 addEventListener("online", () => schedule());
+matchMedia("(max-width: 640px)").addEventListener("change", () => {
+  if (route().page === "manage" && route().id === "graph") draw();
+});
+addEventListener("resize", () => sizeNetwork(graphZoom));
 addEventListener("focus", () => schedule());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && photo && dialog.open) dialog.close();

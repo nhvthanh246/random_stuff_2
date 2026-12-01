@@ -10,6 +10,8 @@ Giao diện phẳng dùng nền xám nhạt, thẻ trắng, màu nhấn xanh đ�
 
 ## Luồng
 
+- **Nhập đề Word** → chọn môn có sẵn hoặc **Tạo môn mới** → **Lưu đề**. Trong **Quản lý đề**, người học chuyển giữa **Thư mục** và **Mạng lưới** để mở cùng một kho đề.
+
 - **Thư viện đề** → **Nhập đề Word** hoặc chọn đề có sẵn → **Luyện tập** → **Nộp câu** → xem đáp án → **Câu tiếp theo**.
 - **Thư viện đề** → **Luyện thi** → chọn số phút → làm bài → **Nộp bài** → xem kết quả và tự đối chiếu ca lâm sàng.
 - **Câu sai** → **Làm lại** hoặc **Làm lại nhóm câu** → chấm từng câu theo luồng luyện tập.

@@ -24,6 +24,8 @@ Dùng Node.js 22.12 trở lên. Từ thư mục dự án, chạy `npm ci` rồi 
 
 ## Sử dụng
 
+- **Quản lý đề theo môn.** Sau khi chọn tệp Word, chọn môn có sẵn hoặc **Tạo môn mới**, rồi bấm **Lưu đề**. Môn ban đầu là **Chung**. Các đề đã nhập trước đây cũng nằm ở đây. Vào **Quản lý đề → Thư mục** để mở một môn, chọn đề để học hoặc **Chuyển môn**. Chế độ **Mạng lưới** hiển thị liên kết từ kho đề đến từng môn và từng đề. Bấm nút môn để mở thư mục, bấm nút đề để học. Các môn và cách phân đề được đồng bộ cùng tài khoản.
+
 - **Chuỗi ngày học.** Thư viện hiển thị chuỗi hiện tại và kỷ lục trên tất cả các đề. Theo giờ Việt Nam, mỗi ngày có ít nhất một câu đã trả lời và nộp được tính một lần, dù đúng hay sai. Luyện tập và ôn câu sai ghi nhận lúc nộp câu. Luyện thi ghi nhận lúc nộp bài hoặc hết giờ. Chuỗi tính cả lịch sử đã lưu. Với câu luyện tập cũ chỉ có thời điểm chấm, ứng dụng dùng ngày chấm.
 
 - **Nhập đề và tải mẫu.** Tải bản Word bằng **Tải đề mẫu**. Khi soạn đề, có thể đổi thứ tự các phần. Giữ tên dạng bài ở tiêu đề phần và ghi điểm tương ứng trong dòng cách chấm. Ca lâm sàng có thể gồm các ý tự luận a–d hoặc các câu trắc nghiệm đánh số như `61.1`, `61.2` với đáp án và điểm cho từng câu nhỏ. Nếu dãy số câu bị khuyết hoặc tổng điểm thực tế lệch với đầu đề, thư viện hiển thị chênh lệch sau khi nhập.

@@ -30,6 +30,9 @@ const art = {
   multi: "M3 6l2 2 4-5M11 6h10M3 16l2 2 4-5M11 16h10",
   case: "M3 8h18v12H3zM8 8V4h8v4M9 13h6m-3-3v6",
   fill: "M4 20l5-1 12-12-4-4L5 15zM14 6l4 4",
+  folder: "M3 7V5a1 1 0 011-1h5l2 3h9a1 1 0 011 1v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7z",
+  file: "M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h5",
+  graph: "M8 11l7-5m-7 7 7 5M8 12a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM20 5a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM20 19a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z",
 };
 const icon = (name) =>
   `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${art[name]}"/></svg>`;
@@ -38,6 +41,7 @@ const btn = (name, action, extra = "", classes = "") =>
 const header = (page) =>
   `<div class="bar"><a href="#library" class="brand"><img src="/book.svg" alt="">Sổ ôn tập</a><nav class="links" aria-label="Điều hướng chính">${[
     ["library", "book", "Thư viện đề"],
+    ["manage", "folder", "Quản lý đề"],
     ["wrong", "wrong", "Câu sai"],
     ["account", "user", "Tài khoản"],
   ]
@@ -208,4 +212,4 @@ function wrong(bank, exams) {
       : '<section class="card empty"><h2>Chưa có câu cần ôn lại</h2><p>Câu bỏ trống và câu chưa đạt đủ điểm sẽ xuất hiện ở đây sau khi chấm.</p><a class="button" href="#library">Mở thư viện đề</a></section>'
   }</div>`;
 }
-export { esc, fmt, clock, btn, header, library, run, wrong, sampleUrl };
+export { esc, fmt, clock, btn, icon, header, library, run, wrong, sampleUrl };
