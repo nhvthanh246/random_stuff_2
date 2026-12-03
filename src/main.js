@@ -1,4 +1,5 @@
 import "./style.css";
+import { flagKey, noteKey, saveNote } from "./annotations.js";
 import { importExam } from "./docx.js";
 import { catalogView, mountNetwork, sizeNetwork, subjectForm } from "./catalog.js";
 import { assignSubject, subjects } from "./subjects.js";
@@ -159,7 +160,8 @@ function dialogBox(title, body, cls = "") {
   if (dialog.open) dialog.close();
   dialogRoute = location.hash;
   dialog.className = cls;
-  dialog.innerHTML = `<div class="dialoghead"><h2>${esc(title)}</h2>${btn("Đóng", "close")}</div>${body}`;
+  dialog.setAttribute("aria-labelledby", "dialog-title");
+  dialog.innerHTML = `<div class="dialoghead"><h2 id="dialog-title">${esc(title)}</h2>${btn("Đóng", "close")}</div>${body}`;
   dialog.showModal();
 }
 async function syncNow() {
@@ -204,6 +206,7 @@ function refreshStreak(force = false) {
 function draw() {
   if (!ws || !sample) return;
   const { page, id, folder } = route();
+  const oldPanel = document.getElementById("navigator");
   document.querySelector("#header").innerHTML = header(page);
   const ex = selectedExam();
   let html;
@@ -216,7 +219,7 @@ function draw() {
       e = a && examBy(a.examId);
     html =
       a && e
-        ? run(e, a)
+        ? run(e, a, ws.data)
         : `<section class="card"><h2>Chưa thấy bài làm trên thiết bị này</h2><p>Kiểm tra tài khoản và trạng thái đồng bộ.</p><a href="#library">Về thư viện đề</a></section>`;
   } else {
     const history = attempts();
@@ -236,6 +239,14 @@ function draw() {
       `<div class="warning" id="conflict-banner">Hai thiết bị đã sửa cùng dữ liệu. ${btn("Xem thay đổi", "conflict")}</div>` +
       html;
   app.innerHTML = html;
+  if (page === "run" && oldPanel?.dataset.attempt === id) {
+    const panel = document.getElementById("navigator");
+    if (panel) {
+      panel.open = oldPanel.open;
+      const filter = panel.querySelector(".flag-filter input");
+      if (filter) filter.checked = !!oldPanel.querySelector(".flag-filter input:checked");
+    }
+  }
   if (page === "manage" && id === "graph") mountNetwork(graphZoom);
   document.title =
     (app.querySelector("h1,h2")?.textContent || "Thư viện đề") + " · Sổ ôn tập";
@@ -388,7 +399,7 @@ async function checkTimers() {
       if (a.deadline <= Date.now()) finish(d, a, examBy(a.examId));
     }
   });
-  if (dialog.open && !photo) dialog.close();
+  if (dialog.open && !photo && !dialog.classList.contains("question-note")) dialog.close();
   draw();
   notice("Đã nộp bài khi hết giờ.");
 }
@@ -558,6 +569,12 @@ async function click(el) {
   if (action === "conflict") {
     const names = ws.conflicts.map((k) => {
       const value = ws.data[k];
+      if (/^(note|flag):/.test(k)) {
+        const [kind, examId, questionId] = k.split(":");
+        const exam = examBy(examId);
+        const q = exam?.questions.find((q) => q.id === Number(questionId));
+        return `${kind === "note" ? "Ghi chú" : "Đánh dấu"} câu ${q?.number ?? questionId} · ${exam?.title || "Đề đã nhập"}`;
+      }
       return k.startsWith("attempt:")
         ? "Bài làm · " + (examBy(value?.examId)?.title || k.slice(8))
         : k.startsWith("wrong:")
@@ -582,6 +599,41 @@ async function click(el) {
   }
   if (!a) return;
   const e = examBy(a.examId);
+  if (action === "question-note" || action === "question-flag") {
+    const q = e?.questions.find((q) => q.id === qid);
+    if (!q || !a.ids.includes(qid)) return;
+    const focusButton = () => app.querySelector(`[data-action="${action}"][data-q="${qid}"]`)?.focus({ preventScroll: true });
+    if (action === "question-flag") {
+      const key = flagKey(e.id, qid);
+      await edit((data) => {
+        if (data[key] === true) delete data[key];
+        else data[key] = true;
+      });
+      draw();
+      focusButton();
+      return;
+    }
+    const store = ws, key = noteKey(e.id, qid);
+    const { noteForm, mountNoteEditor } = await import("./note-editor.js");
+    if (store !== ws || current()?.id !== a.id) return;
+    dialogBox("Ghi chú câu " + (q.number ?? q.id), noteForm, "question-note");
+    const mounted = dialog.querySelector(".note-document");
+    mountNoteEditor(dialog, q.prompt, store.data[key], async (expected, next) => {
+      let result;
+      await store.edit((data) => { result = saveNote(data, key, expected, next); });
+      if (store === ws && result.saved) {
+        schedule();
+        if (dialog.open && mounted.isConnected && current()?.id === a.id) {
+          dialog.close();
+          draw();
+          focusButton();
+          notice(store.data[key] ? "Đã lưu ghi chú." : "Đã lưu. Câu này không có ghi chú.");
+        }
+      }
+      return result;
+    });
+    return;
+  }
   if (action === "photo") {
     const question = e.questions.find((q) => q.id === qid);
     const source = el.hasAttribute("data-case-image") ? e.cases[question.caseId] : question;

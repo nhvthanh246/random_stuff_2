@@ -349,6 +349,42 @@ textarea {
   margin: 8px 0 16px;
   line-height: 1.5;
 }
+.question-head, .question-tools, .note-toolbar, .note-footer, .flag-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.question-head { justify-content: space-between; gap: 6px 16px; }
+.question-tools button { padding: 6px 9px; font-size: 14px; }
+.question-tools button[aria-pressed="true"] { background: #fff4d5; border-color: #c99835; color: #694900; }
+.question-tools button[aria-pressed="true"] svg { fill: #edbe55; }
+.nums .flagged { position: relative; }
+.nums .flagged::after {
+  content: "★"; position: absolute; right: 1px; top: -2px; color: #775000;
+  font-size: 11px; line-height: 1.3; text-shadow: 0 0 2px white;
+}
+.flag-filter { margin-top: 8px; font-size: 14px; cursor: pointer; }
+#navigator:has(.flag-filter input:checked) .nums button:not(.flagged) { display: none; }
+dialog.question-note { width: min(640px, 94vw); }
+.question-note [hidden] { display: none; }
+.note-prompt { margin: 0 0 14px; max-height: 5em; overflow-y: auto; color: var(--sub); }
+.note-toolbar { margin-bottom: 8px; }
+.note-toolbar button { min-width: 40px; padding: 6px 9px; }
+.note-toolbar button[aria-pressed="true"], .note-toolbar .add-formula[aria-expanded="true"] {
+  background: var(--tint); border-color: var(--accent); color: var(--accent);
+}
+.question-note .note-document { border: 1px solid var(--line); border-radius: 8px; height: auto; font: inherit; }
+.note-document:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-document .ql-editor { min-height: 110px; max-height: 30dvh; padding: 12px; overflow-wrap: anywhere; }
+.note-document .ql-formula { cursor: pointer; }
+.note-document .ql-formula, .math-preview { max-width: 100%; overflow-x: auto; }
+.note-document .ql-formula { display: inline-block; vertical-align: middle; }
+.note-math { margin-top: 12px; padding: 12px; background: var(--tint); border-radius: 8px; }
+.note-math .field { margin-top: 0; }
+.math-preview:not(:empty) { margin: 8px 0 12px; padding: 5px 0; }
+.note-status:empty { display: none; }
+.note-footer { justify-content: flex-end; margin-top: 16px; }
 .answers {
   display: grid;
   gap: 9px;

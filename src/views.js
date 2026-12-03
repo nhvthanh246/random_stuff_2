@@ -1,5 +1,6 @@
 import { types, grade } from "./grading.js";
 import { elapsed } from "./study.js";
+import { flagKey, noteKey } from "./annotations.js";
 import sampleUrl from "../sample/De_trac_nghiem_Ham_khung_28_cau.docx?url";
 
 const esc = (s) =>
@@ -19,6 +20,8 @@ const clock = (ms) => {
     .join(":");
 };
 const art = {
+  note: "M4 4h16v11l-5 5H4zM14 20v-6h6M8 9h8m-8 3h4",
+  star: "m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9z",
   book: "M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2zM12 6v15",
   wrong: "M5 3h14v18l-7-4-7 4z",
   user: "M4 21v-2a8 8 0 0116 0v2M16 7a4 4 0 11-8 0 4 4 0 018 0",
@@ -137,7 +140,7 @@ function figures(images, q, shared = false) {
     )
     .join("");
 }
-function question(q, a, caseInfo, showCase) {
+function question(q, a, caseInfo, showCase, annotations) {
   const r = a.answers[q.id] || {},
     locked = a.locked[q.id],
     dis = locked ? "disabled" : "";
@@ -152,9 +155,14 @@ function question(q, a, caseInfo, showCase) {
             `<label class="field">${q.type === "case" ? esc(p.label + ") " + p.text) : "Ô " + esc(p.label)}${q.type === "case" ? `<textarea data-q="${esc(q.id)}" data-part="${i}" ${dis}>${esc(r.text?.[i])}</textarea>` : `<input type="text" data-q="${esc(q.id)}" data-part="${i}" value="${esc(r.text?.[i])}" ${dis}>`}</label>`,
         )
         .join("");
-  return `<article class="card q" id="q-${esc(q.id)}"><div class="meta">Câu ${esc(q.number ?? q.id)} · ${esc(types[q.type])}</div>${context}<h2>${esc(q.prompt)}</h2>${q.body.map((p) => `<p>${esc(p)}</p>`).join("")}${figures(q.images, q)}${answers}${locked ? feedback(q, a) : ""}</article>`;
+  const flagged = annotations[flagKey(a.examId, q.id)] === true;
+  const hasNote = Boolean(annotations[noteKey(a.examId, q.id)]?.length);
+  const attrs = `data-q="${esc(q.id)}"`;
+  return `<article class="card q" id="q-${esc(q.id)}"><div class="question-head"><div class="meta">Câu ${esc(q.number ?? q.id)} · ${esc(types[q.type])}</div>
+    <div class="question-tools">${btn(icon("note") + (hasNote ? "Xem ghi chú" : "Ghi chú"), "question-note", attrs)}${btn(icon("star") + (flagged ? "Đã đánh dấu" : "Đánh dấu"), "question-flag", `${attrs} aria-pressed="${flagged}"`)}</div></div>
+    ${context}<h2>${esc(q.prompt)}</h2>${q.body.map((p) => `<p>${esc(p)}</p>`).join("")}${figures(q.images, q)}${answers}${locked ? feedback(q, a) : ""}</article>`;
 }
-function run(exam, a) {
+function run(exam, a, annotations) {
   const submitted = a.status === "submitted",
     single = a.mode !== "exam" && !submitted;
   const qs = a.ids.map((id) => exam.questions.find((q) => q.id === id));
@@ -162,6 +170,7 @@ function run(exam, a) {
   const graded = Object.values(a.results),
     score = graded.reduce((s, r) => s + r.points, 0);
   const complete = graded.length === qs.length;
+  const flaggedCount = qs.filter((q) => annotations[flagKey(exam.id, q.id)] === true).length;
   const nav = qs
     .map((q) => {
       const r = a.answers[q.id],
@@ -170,12 +179,13 @@ function run(exam, a) {
           r?.choices?.length ||
           r?.text?.some((t) => t?.trim());
       const incorrect = (submitted || a.mode !== "exam") && a.results[q.id]?.fraction < 1;
+      const flagged = annotations[flagKey(exam.id, q.id)] === true;
       const status = incorrect ? ", chưa đạt đủ điểm" : has ? ", đã làm" : "";
       return btn(
         esc(q.number ?? q.id),
         "go",
-        `data-q="${esc(q.id)}" aria-label="Câu ${esc(q.number ?? q.id)}${status}"`,
-        [a.current === q.id ? "active" : "", has ? "filled" : "", incorrect ? "incorrect" : ""].join(" "),
+        `data-q="${esc(q.id)}" aria-label="Câu ${esc(q.number ?? q.id)}${status}${flagged ? ", đã đánh dấu" : ""}"`,
+        [a.current === q.id ? "active" : "", has ? "filled" : "", incorrect ? "incorrect" : "", flagged ? "flagged" : ""].join(" "),
       );
     })
     .join("");
@@ -185,10 +195,11 @@ function run(exam, a) {
     ordered.find((id) => !a.locked[id]) ?? ordered.find((id) => !a.results[id]);
   return `<div class="pagehead"><div><p class="meta">${submitted ? "Kết quả" : a.mode === "exam" ? "Luyện thi" : a.mode === "retry" ? "Ôn câu sai" : "Luyện tập"}</p><h1>${esc(exam.title)}</h1></div></div>
     <div class="grid"><div class="stack">${submitted ? `<section class="card"><h2>${complete ? "Điểm bài làm" : "Điểm tạm tính"}</h2><div class="bigscore">${fmt(score)}${a.mode === "exam" ? " / " + fmt(qs.reduce((s, q) => s + q.points, 0)) : " điểm luyện tập"}</div>${!complete ? "<p>Đối chiếu các ca lâm sàng bên dưới để hoàn tất điểm.</p>" : ""}<a href="#wrong">Ôn lại câu sai</a></section>` : ""}
-    ${(single ? [active] : qs).map((q, i, list) => question(q, a, exam.cases?.[q.caseId], i === 0 || list[i - 1].caseId !== q.caseId)).join("")}
+    ${(single ? [active] : qs).map((q, i, list) => question(q, a, exam.cases?.[q.caseId], i === 0 || list[i - 1].caseId !== q.caseId, annotations)).join("")}
     ${single ? (!a.locked[a.current] ? btn("Nộp câu", "submit-one", "", "primary") : a.results[a.current] ? (next ? btn("Câu tiếp theo", "go", `data-q="${esc(next)}"`, "primary") : btn("Xem kết quả", "finish", "", "primary")) : "") : ""}</div>
     <aside class="card navbar">${submitted ? "" : `<div class="meta">${single ? "Thời gian làm câu" : "Thời gian còn lại"}</div><div class="clock" id="clock">${clock(single ? elapsed(a, a.current) : Math.ceil((a.deadline - (a.pause?.start ?? Date.now())) / 1000) * 1000)}</div>`}
-    <details class="mt" id="navigator" ${innerWidth > 760 ? "open" : ""}><summary>Bảng chọn câu (${qs.length})</summary><div class="nums">${nav}</div></details>
+    <details class="mt" id="navigator" data-attempt="${esc(a.id)}" ${innerWidth > 760 ? "open" : ""}><summary>Bảng chọn câu (${qs.length})</summary>
+      ${flaggedCount ? `<label class="flag-filter"><input type="checkbox"> Chỉ hiện câu đã đánh dấu (${flaggedCount})</label>` : ""}<div class="nums">${nav}</div></details>
     ${!single && !submitted ? btn("Nộp bài", "submit-exam", "", "primary wide mt") : ""}</aside></div>`;
 }
 function wrong(bank, exams) {

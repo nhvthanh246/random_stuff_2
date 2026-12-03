@@ -11,6 +11,8 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
     "fflate": "^0.8.3",
+    "katex": "^0.19.1",
+    "quill": "^2.0.3",
     "vite": "^7.3.8"
   }
 }
