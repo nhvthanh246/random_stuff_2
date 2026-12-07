@@ -48,11 +48,13 @@ export function endPause(a, end = Date.now()) {
   delete a.pause;
 }
 
-function score(data, a, q) {
-  const { fraction, points } = grade(q, a.answers[q.id], a.aliases);
+function score(data, a, q, gradedAt = Date.now()) {
+  const response = a.answers[q.id];
+  const accepted = a.mode === "practice" ? response?.acceptedParts : undefined;
+  const { fraction, points } = grade(q, response, a.aliases, accepted);
   a.results[q.id] = {
     fraction,
-    gradedAt: Date.now(),
+    gradedAt,
     points:
       a.mode === "exam" ? points : practicePoints(points, a.spent[q.id] || 0),
   };
@@ -117,6 +119,21 @@ export function confirmCase(data, a, q) {
   )
     throw new Error("Hãy đối chiếu từng ý đã trả lời và chọn Đúng hoặc Sai.");
   score(data, a, q);
+}
+
+export function acceptPracticePart(data, a, q, part, checked) {
+  if (a.mode !== "practice" || q?.type !== "fill" || !a.locked[q.id] || !a.results[q.id]) return;
+  const response = a.answers[q.id];
+  if (!Number.isInteger(part) || !q.parts[part] || !response?.text?.[part]?.trim()) return;
+  if (grade(q, response, a.aliases).units[part]) return;
+  const accepted = new Set(response.acceptedParts);
+  if (accepted.has(part) === checked) return;
+  if (checked) accepted.add(part);
+  else accepted.delete(part);
+  response.acceptedParts = [...accepted];
+  const gradedAt = a.results[q.id].gradedAt ?? a.finished ?? a.started;
+  score(data, a, q, gradedAt);
+  rebuildWrongList(data);
 }
 
 export function finish(data, a, exam) {

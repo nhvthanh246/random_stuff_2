@@ -47,7 +47,7 @@ export function sampleAliases(exam) {
   return result;
 }
 
-export function grade(q, response = {}, overrides = {}) {
+export function grade(q, response = {}, overrides = {}, acceptedParts = []) {
   const chosen = response.choices || [];
   let fraction, units;
   if (q.type === "single" || q.type === "multi") {
@@ -65,6 +65,7 @@ export function grade(q, response = {}, overrides = {}) {
       const answer = normalize(response.text?.[i]);
       if (!answer) return false;
       if (q.type === "case") return !!response.marks?.[i];
+      if (acceptedParts.includes(i)) return true;
       const accepted = [
         ...alternatives(q.key[i]),
         ...(overrides[q.id + "/" + i] || []),

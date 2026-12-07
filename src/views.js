@@ -122,10 +122,15 @@ function feedback(q, a) {
   else if (q.type === "fill") {
     const units = grade(q, answer, a.aliases).units;
     key = q.parts
-      .map(
-        (p, i) =>
-          `<p><strong>Ô ${esc(p.label)} · ${units[i] ? "Đúng" : "Sai"}</strong> — ${esc(q.key[i].replaceAll("|", " / "))}</p>`,
-      )
+      .map((p, i) => {
+        const canAccept = a.mode === "practice" && !units[i] && answer.text?.[i]?.trim();
+        const accepted = canAccept && answer.acceptedParts?.includes(i);
+        const status = units[i] ? "Đúng" : accepted ? "Đúng (tự xác nhận)" : "Sai";
+        const toggle = canAccept
+          ? `<label class="ans"><input type="checkbox" data-accept-part="${i}" data-q="${esc(q.id)}" ${accepted ? "checked" : ""}> Chấp nhận đáp án tương đương cho ô ${esc(p.label)}</label>`
+          : "";
+        return `<p><strong>Ô ${esc(p.label)} · ${status}</strong> — ${esc(q.key[i].replaceAll("|", " / "))}</p>${toggle}`;
+      })
       .join("");
   } else
     key =

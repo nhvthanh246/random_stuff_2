@@ -14,6 +14,7 @@ import {
   endPause,
   visit,
   confirmCase,
+  acceptPracticePart,
   submitQuestion,
   finish,
 } from "./study.js";
@@ -775,6 +776,15 @@ document.addEventListener("input", (event) => {
   });
 });
 document.addEventListener("change", (event) => {
+  const el = event.target;
+  if (el.matches("[data-accept-part]")) {
+    const a = current();
+    if (!a) return;
+    const q = examBy(a.examId)?.questions.find((item) => item.id === Number(el.dataset.q));
+    const part = Number(el.dataset.acceptPart), checked = el.checked;
+    job(() => updateAttempt(a.id, (data, attempt) => acceptPracticePart(data, attempt, q, part, checked)));
+    return;
+  }
   if (event.target.id === "exam-select") {
     const entry = sheetEntries.find((e) => e.id === event.target.value);
     if (entry) { location.hash = "sheet/" + entry.driveId; return; }
